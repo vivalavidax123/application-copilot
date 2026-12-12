@@ -101,6 +101,7 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
+@media screen { body { padding: ${t.pageMargin}; } }
 a { color: inherit; text-decoration: none; }
 p { margin: 0; }
 ul { margin: 0; padding: 0 0 0 ${t.listIndent}; }
