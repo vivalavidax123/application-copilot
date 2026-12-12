@@ -1,0 +1,149 @@
+{
+  "id": "demo-profile",
+  "fullName": "Alex Chen",
+  "headline": "Computer Science Student | Full-Stack & AI Engineering",
+  "email": "alex.chen@example.com",
+  "phone": "+61 400 000 000",
+  "location": "Sydney, NSW, Australia",
+  "workRights": "Student Visa (Subclass 500) - Eligible for 48 hours/fortnight during semester and full-time during breaks",
+  "links": [
+    { "label": "GitHub", "url": "https://github.com/alex-chen-demo" },
+    { "label": "LinkedIn", "url": "https://linkedin.com/in/alex-chen-demo" },
+    { "label": "Portfolio", "url": "https://alexchen.example.com" }
+  ],
+  "summary": "Final-year Computer Science student with hands-on experience shipping full-stack TypeScript features in production and building retrieval-augmented AI tools. Comfortable across React, Node.js and PostgreSQL, with a focus on testing, performance and clear engineering communication.",
+  "education": [
+    {
+      "id": "edu-1",
+      "institution": "University of Technology Example",
+      "degree": "Bachelor of Science",
+      "field": "Computer Science",
+      "location": "Sydney, NSW",
+      "startDate": "Feb 2023",
+      "endDate": "Nov 2026 (Expected)",
+      "gpa": "3.8 / 4.0",
+      "highlights": [
+        "Dean's List 2023 and 2024",
+        "Relevant coursework: Data Structures and Algorithms, Databases, Distributed Systems, Machine Learning"
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "category": "Languages",
+      "items": ["TypeScript", "JavaScript", "Python", "SQL", "Java"]
+    },
+    {
+      "category": "Frontend",
+      "items": ["React", "Next.js", "Tailwind CSS", "HTML", "CSS"]
+    },
+    {
+      "category": "Backend & Data",
+      "items": ["Node.js", "REST APIs", "PostgreSQL", "Redis", "Docker"]
+    },
+    {
+      "category": "AI & Tooling",
+      "items": [
+        "LLM APIs",
+        "Retrieval-Augmented Generation",
+        "pgvector",
+        "Vitest",
+        "Git",
+        "GitHub Actions"
+      ]
+    }
+  ],
+  "skillAliases": {
+    "TypeScript": ["TS"],
+    "JavaScript": ["JS", "ES6+"],
+    "Next.js": ["NextJS", "Next"],
+    "PostgreSQL": ["Postgres", "PSQL"],
+    "Node.js": ["Node", "NodeJS"],
+    "React": ["React.js", "ReactJS"],
+    "Tailwind CSS": ["Tailwind", "TailwindCSS"],
+    "Python": ["Py"],
+    "REST APIs": ["REST", "RESTful APIs"],
+    "Docker": ["Containers"]
+  },
+  "experience": [
+    {
+      "id": "exp-1",
+      "company": "Example Fintech Pty Ltd",
+      "role": "Software Engineering Intern",
+      "location": "Sydney, NSW",
+      "startDate": "Dec 2024",
+      "endDate": "Feb 2025",
+      "bullets": [
+        {
+          "id": "exp-1-b1",
+          "text": "Built a React and TypeScript transaction search view backed by a paginated REST endpoint, cutting median page load time from 1.8s to 420ms for 12,000 internal users.",
+          "tags": ["React", "TypeScript", "REST APIs", "performance"]
+        },
+        {
+          "id": "exp-1-b2",
+          "text": "Added composite PostgreSQL indexes and rewrote two N+1 queries in a Node.js service, reducing p95 API latency by 63% on the reconciliation workflow.",
+          "tags": ["PostgreSQL", "Node.js", "performance"]
+        },
+        {
+          "id": "exp-1-b3",
+          "text": "Wrote 85 Vitest unit and integration tests and wired them into GitHub Actions, raising module coverage from 41% to 88%.",
+          "tags": ["Vitest", "GitHub Actions", "testing"]
+        }
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "id": "proj-1",
+      "name": "StudyMate RAG Assistant",
+      "subtitle": "Course-notes question answering with citations",
+      "url": "https://github.com/alex-chen-demo/studymate",
+      "techStack": ["Python", "FastAPI", "PostgreSQL", "pgvector", "LLM APIs", "Docker"],
+      "startDate": "Mar 2025",
+      "endDate": "Jun 2025",
+      "bullets": [
+        {
+          "id": "proj-1-b1",
+          "text": "Designed a retrieval-augmented generation pipeline over 1,200 lecture PDFs using pgvector, returning cited answers with a median response time of 1.4s.",
+          "tags": ["Retrieval-Augmented Generation", "pgvector", "Python"]
+        },
+        {
+          "id": "proj-1-b2",
+          "text": "Built an offline evaluation harness of 150 labelled questions that improved answer citation accuracy from 72% to 91% across three chunking strategies.",
+          "tags": ["LLM APIs", "evaluation", "Python"]
+        },
+        {
+          "id": "proj-1-b3",
+          "text": "Containerised the API and ingestion workers with Docker Compose, enabling one-command local setup used by 40 classmates.",
+          "tags": ["Docker", "developer experience"]
+        }
+      ]
+    },
+    {
+      "id": "proj-2",
+      "name": "ShiftBoard",
+      "subtitle": "Real-time roster management web app",
+      "url": "https://github.com/alex-chen-demo/shiftboard",
+      "techStack": ["Next.js", "TypeScript", "Tailwind CSS", "Node.js", "Redis", "PostgreSQL"],
+      "startDate": "Jul 2025",
+      "endDate": "Oct 2025",
+      "bullets": [
+        {
+          "id": "proj-2-b1",
+          "text": "Developed a Next.js and Tailwind CSS roster dashboard with optimistic updates, keeping interaction latency under 100ms for teams of up to 60 staff.",
+          "tags": ["Next.js", "Tailwind CSS", "TypeScript"]
+        },
+        {
+          "id": "proj-2-b2",
+          "text": "Implemented a Redis-backed pub/sub layer in Node.js that broadcasts shift changes to 500 concurrent WebSocket clients with sub-200ms delivery.",
+          "tags": ["Node.js", "Redis", "real-time"]
+        },
+        {
+          "id": "proj-2-b3",
+          "text": "Shipped 120 end-to-end and unit tests with a CI pipeline that blocks merges on failures, keeping the main branch green across 210 pull requests.",
+          "tags": ["testing", "GitHub Actions"]
+        }
+      ]
+    }
+  ]
+}

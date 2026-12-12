@@ -1,0 +1,12 @@
+.next
+node_modules
+coverage
+data
+exports
+package-lock.json
+.worktrees
+next-env.d.ts
+out
+build
+playwright-report
+test-results

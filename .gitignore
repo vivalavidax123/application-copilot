@@ -31,3 +31,10 @@ test-results/
 npm-debug.log*
 .DS_Store
 Thumbs.db
+
+# Git worktrees
+.worktrees/
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
