@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Next.js build outputs
+.next/
+out/
+
+# Local database, personal profile, and exported resumes (never commit)
+data/
+exports/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.local.json
+*.private.json
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Testing & Playwright artifacts
+coverage/
+playwright-report/
+test-results/
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
