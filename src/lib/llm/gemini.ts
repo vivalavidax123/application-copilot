@@ -32,9 +32,12 @@ const MAX_ERROR_FEEDBACK_LENGTH = 2_000;
 /*                               Prompt helpers                               */
 /* -------------------------------------------------------------------------- */
 
-/** Neutralises any opening/closing delimiter tags so untrusted text cannot break out. */
+/**
+ * Neutralises any opening/closing delimiter tags (including variants with
+ * attributes or extra content before `>`) so untrusted text cannot break out.
+ */
 export function escapeUntrustedDelimiters(text: string): string {
-  return text.replace(/<(\/?)\s*untrusted_[a-z_]*\s*>/gi, (match) =>
+  return text.replace(/<\s*\/?\s*untrusted_[a-z_]*(?:\s[^>]*)?>/gi, (match) =>
     match.replace(/</g, "&lt;").replace(/>/g, "&gt;"),
   );
 }
@@ -184,6 +187,8 @@ export class GeminiLlmProvider implements LlmProvider {
 
   async extractJd(jdText: string, hints?: JdExtractionHints): Promise<ExtractedJd> {
     const { text, truncated } = sanitizeJdText(jdText);
+    // Fail fast so an empty posting never spends an API call.
+    if (text === "") throw new LlmProviderError("Job description text must not be empty.");
     const company = sanitizeSingleLineHint(hints?.company);
     const roleTitle = sanitizeSingleLineHint(hints?.roleTitle);
 
@@ -224,11 +229,16 @@ export class GeminiLlmProvider implements LlmProvider {
   ): Promise<TailoredSelection> {
     const gapData = escapeUntrustedDelimiters(JSON.stringify(gapAnalysis, null, 2));
     const jdData = escapeUntrustedDelimiters(JSON.stringify(extractedJd, null, 2));
+    // Both payloads echo text from the untrusted posting, so both live inside
+    // the single untrusted block; only the profile is trusted.
+    const untrustedPayload = [
+      `Extracted job requirements (derived from the posting):\n${jdData}`,
+      `Gap analysis (computed deterministically, but echoes labels from the posting):\n${gapData}`,
+    ].join("\n\n");
     const userPrompt = [
       "Tailor the resume for the job below using only the candidate profile.",
       `Candidate profile (trusted):\n${JSON.stringify(profileForPrompt(profile), null, 2)}`,
-      `Gap analysis (computed deterministically; echoed JD labels are untrusted):\n${gapData}`,
-      `Extracted job requirements (derived from an untrusted posting):\n<${JD_TAG}>\n${jdData}\n</${JD_TAG}>`,
+      `Job data (untrusted):\n<${JD_TAG}>\n${untrustedPayload}\n</${JD_TAG}>`,
     ].join("\n\n");
 
     return this.generateValidated(

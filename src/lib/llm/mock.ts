@@ -11,6 +11,7 @@ import {
   type WorkRightsRequirement,
 } from "@/domain/schemas";
 import { buildSkillIndex, detectTechnologiesInText, type SkillIndex } from "@/domain/skill-aliases";
+import { LlmProviderError } from "./errors";
 import type { JdExtractionHints, LlmProvider } from "./provider";
 import { sanitizeJdText, sanitizeSingleLineHint } from "./sanitize";
 
@@ -410,6 +411,7 @@ export class MockLlmProvider implements LlmProvider {
 
   async extractJd(jdText: string, hints?: JdExtractionHints): Promise<ExtractedJd> {
     const { text } = sanitizeJdText(jdText);
+    if (text === "") throw new LlmProviderError("Job description text must not be empty.");
     const lines = text.split("\n");
 
     const company =

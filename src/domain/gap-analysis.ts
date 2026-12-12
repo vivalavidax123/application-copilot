@@ -78,24 +78,68 @@ export function computeCoverageScore(
 /*                                 Work rights                                */
 /* -------------------------------------------------------------------------- */
 
-const RESTRICTED_VISA_PATTERN =
-  /\b(student|temporary|visa|subclass|bridging|working\s+holiday|sponsor(ship|ed)?)\b/i;
-const NEGATED_CITIZEN_PATTERN = /\b(non[\s-]?citizen|not\s+an?\s+(\w+\s+)?citizen)\b/i;
-const CITIZEN_PATTERN = /\bcitizen(ship)?\b/i;
-const PERMANENT_RESIDENT_PATTERN = /\b(permanent\s+residen(t|ce|cy)|pr)\b/i;
+/** Clauses stating that sponsorship is NOT needed; removed before any visa checks. */
+const NEGATED_SPONSORSHIP_PATTERN =
+  /\b(?:no\s+(?:visa\s+)?sponsorship(?:\s+(?:is\s+)?(?:required|needed))?|(?:do(?:es)?\s+not|don'?t|doesn'?t)\s+(?:need|require)\s+(?:visa\s+)?sponsorship|not\s+(?:requiring|needing)\s+(?:visa\s+)?sponsorship|without\s+(?:visa\s+)?sponsorship)\b/gi;
+/** Temporary/student visa signals, or a positive need for sponsorship. */
+const TEMPORARY_VISA_PATTERN =
+  /\b(?:student|temporary|bridging|working\s+holiday|(?:requires?|requiring|needs?|needing)\s+(?:visa\s+)?sponsorship)\b/i;
+/** Visa subclasses that confer permanent residency. */
+const PERMANENT_SUBCLASSES: ReadonlySet<string> = new Set([
+  "100",
+  "186",
+  "189",
+  "190",
+  "191",
+  "801",
+]);
+const SUBCLASS_PATTERN = /\bsubclass\s*(\d+)\b/gi;
+/** Any visa wording left once negated sponsorship clauses are removed. */
+const VISA_WORDING_PATTERN = /\b(?:visa|subclass|sponsor(?:ship|ed)?)\b/i;
+const NEGATED_CITIZEN_PATTERN = /\b(?:non[\s-]?citizen|not\s+an?\s+(?:\w+\s+)?citizen)\b/i;
+const CITIZEN_PATTERN = /\bcitizen(?:ship)?\b/i;
+const NEGATED_PR_PATTERN =
+  /\b(?:non[\s-]?(?:pr|permanent\s+residen(?:t|ce|cy))|not\s+(?:an?\s+)?(?:\w+\s+)?(?:pr|permanent\s+residen(?:t|ce|cy)))\b/i;
+const PERMANENT_RESIDENT_PATTERN = /\b(?:permanent\s+residen(?:t|ce|cy)|pr)\b/i;
+
+function stripNegatedSponsorship(workRights: string): string {
+  return workRights.replace(NEGATED_SPONSORSHIP_PATTERN, " ");
+}
+
+function subclasses(text: string): string[] {
+  return [...text.matchAll(SUBCLASS_PATTERN)].map((match) => match[1] ?? "");
+}
+
+/** True for temporary/student visas, positive sponsorship needs, or non-permanent subclasses. */
+function hasTemporaryVisa(text: string): boolean {
+  if (TEMPORARY_VISA_PATTERN.test(text)) return true;
+  return subclasses(text).some((subclass) => !PERMANENT_SUBCLASSES.has(subclass));
+}
+
+function holdsPermanentResidency(text: string): boolean {
+  if (NEGATED_PR_PATTERN.test(text)) return false;
+  return (
+    PERMANENT_RESIDENT_PATTERN.test(text) ||
+    subclasses(text).some((subclass) => PERMANENT_SUBCLASSES.has(subclass))
+  );
+}
 
 function profileIsCitizen(workRights: string): boolean {
+  const text = stripNegatedSponsorship(workRights);
   return (
-    CITIZEN_PATTERN.test(workRights) &&
-    !NEGATED_CITIZEN_PATTERN.test(workRights) &&
-    !RESTRICTED_VISA_PATTERN.test(workRights)
+    CITIZEN_PATTERN.test(text) &&
+    !NEGATED_CITIZEN_PATTERN.test(text) &&
+    !hasTemporaryVisa(text) &&
+    // A citizen needs no visa; any remaining visa wording makes the claim unclear.
+    !VISA_WORDING_PATTERN.test(text)
   );
 }
 
 function profileIsCitizenOrPr(workRights: string): boolean {
-  if (RESTRICTED_VISA_PATTERN.test(workRights)) return false;
-  if (PERMANENT_RESIDENT_PATTERN.test(workRights)) return true;
-  return profileIsCitizen(workRights);
+  const text = stripNegatedSponsorship(workRights);
+  if (hasTemporaryVisa(text)) return false;
+  if (profileIsCitizen(workRights)) return true;
+  return holdsPermanentResidency(text);
 }
 
 export function computeWorkRightsWarning(

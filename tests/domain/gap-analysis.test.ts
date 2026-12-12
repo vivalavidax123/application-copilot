@@ -209,6 +209,31 @@ describe("analyzeGap work rights", () => {
     expect(warningFor(withWorkRights(loadDemoProfile(), "PR holder"), "citizen_or_pr")).toBeNull();
   });
 
+  it.each([
+    // [profile work rights, citizen_only warns?, citizen_or_pr warns?]
+    ["Australian Citizen (no visa sponsorship required)", false, false],
+    ["Australian citizen; does not require sponsorship", false, false],
+    ["Australian Citizen, able to work without visa sponsorship", false, false],
+    ["Australian Permanent Resident (Subclass 189 visa)", true, false],
+    ["Permanent residency (subclass 190), no sponsorship needed", true, false],
+    ["PR (Subclass 801)", true, false],
+    ["Student Visa (Subclass 500) - Eligible for 48 hours/fortnight during semester", true, true],
+    ["Temporary Graduate Visa (Subclass 485) - requires sponsorship", true, true],
+    ["Working holiday visa (subclass 417)", true, true],
+    ["Bridging visa", true, true],
+    ["Skilled visa (Subclass 482)", true, true],
+    ["Needs visa sponsorship", true, true],
+    ["Not a permanent resident; valid work visa", true, true],
+    ["Non-PR, valid work visa", true, true],
+    ["Not an Australian citizen", true, true],
+  ] as const)("classifies %j", (workRights, citizenOnlyWarns, citizenOrPrWarns) => {
+    const profile = withWorkRights(loadDemoProfile(), workRights);
+    expect(warningFor(profile, "citizen_only") !== null).toBe(citizenOnlyWarns);
+    expect(warningFor(profile, "citizen_or_pr") !== null).toBe(citizenOrPrWarns);
+    expect(warningFor(profile, "open")).toBeNull();
+    expect(warningFor(profile, "unspecified")).toBeNull();
+  });
+
   it("keeps warnings single-line even with multiline JD summaries", () => {
     const gap = analyzeGap(
       studentProfile,

@@ -152,6 +152,48 @@ describe("runGroundingGate: numbers", () => {
     expect(report.issues[2]?.sourceBulletId).toBe("exp-1-b3");
   });
 
+  it("flags fabricated numbers in the summary", () => {
+    const resume = freshResume();
+    resume.summary = "Senior engineer with 5+ years of experience leading 20 engineers.";
+    const report = runGroundingGate(profile, resume);
+    expect(report.passed).toBe(true);
+    expect(report.errorCount).toBe(0);
+    expect(report.warningCount).toBe(2);
+    expect(report.issues).toEqual([
+      expect.objectContaining({
+        severity: "warning",
+        code: "UNVERIFIED_NUMBER",
+        field: "summary",
+        token: "5",
+      }),
+      expect.objectContaining({
+        severity: "warning",
+        code: "UNVERIFIED_NUMBER",
+        field: "summary",
+        token: "20",
+      }),
+    ]);
+  });
+
+  it("reports each fabricated summary number once", () => {
+    const resume = freshResume();
+    resume.summary = "Led 20 engineers across 20 squads, with a 3.8 GPA.";
+    const report = runGroundingGate(profile, resume);
+    expect(report.issues.map((issue) => [issue.field, issue.token])).toEqual([["summary", "20"]]);
+  });
+
+  it.each([
+    "Final-year CS student with 3.8 GPA who cut latency by 63% across 12,000 users.",
+    "Graduating in 2026; cut page load time from 1800ms to 420ms for 12k users.",
+    "Dean's List 2023 and 2024 student who wrote 85 tests and raised coverage to 88%.",
+  ])("accepts profile-grounded numbers in the summary: %j", (summary) => {
+    const resume = freshResume();
+    resume.summary = summary;
+    const report = runGroundingGate(profile, resume);
+    expect(report.warningCount).toBe(0);
+    expect(report.issues).toEqual([]);
+  });
+
   it("treats fixed identifiers verbatim", () => {
     const resume = freshResume();
     bullet(resume, "exp-1-b2").tailoredText =

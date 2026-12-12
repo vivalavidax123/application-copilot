@@ -251,6 +251,23 @@ function profileProseTechnologies(profile: MasterProfile, index: SkillIndex): Se
   return keys;
 }
 
+/** Every numeric token stated anywhere in the profile's verifiable prose and education data. */
+function profileNumericKeys(profile: MasterProfile): Set<string> {
+  const texts: string[] = [profile.summary, profile.headline];
+  for (const entry of profile.education) {
+    texts.push(...entry.highlights, entry.startDate, entry.endDate);
+    if (entry.gpa) texts.push(entry.gpa);
+  }
+  for (const entry of [...profile.experience, ...profile.projects]) {
+    for (const bullet of entry.bullets) texts.push(bullet.text);
+  }
+  const keys = new Set<string>();
+  for (const text of texts) {
+    for (const token of extractNumericTokens(text)) keys.add(numericKey(token));
+  }
+  return keys;
+}
+
 /**
  * Deterministically verifies an assembled resume against the master profile:
  * locked fields, provenance, skill allowlist, numeric metrics and emptiness.
@@ -422,6 +439,20 @@ export function runGroundingGate(
   }
 
   /* ------------------------------- Numbers ------------------------------- */
+
+  const profileNumberKeys = profileNumericKeys(profile);
+  const reportedSummaryNumbers = new Set<string>();
+  for (const token of extractNumericTokens(resume.summary)) {
+    if (profileNumberKeys.has(numericKey(token)) || reportedSummaryNumbers.has(token.raw)) continue;
+    reportedSummaryNumbers.add(token.raw);
+    collector.add({
+      severity: "warning",
+      code: "UNVERIFIED_NUMBER",
+      field: "summary",
+      message: `Summary metric "${token.raw}" cannot be traced to the master profile`,
+      token: token.raw,
+    });
+  }
 
   function checkBulletNumbers(field: string, bullet: AssembledBullet, original: string) {
     const allowed = new Set(extractNumericTokens(original).map(numericKey));
