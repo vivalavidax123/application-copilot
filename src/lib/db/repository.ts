@@ -172,28 +172,39 @@ export class AppRepository {
 
   async getProfile(): Promise<MasterProfile> {
     await this.ready();
+    let row = await this.findProfileRow();
+    if (!row) {
+      // Seed under the write lock: a concurrent caller may already have seeded,
+      // so re-check before inserting and read the stored row back directly.
+      row = await this.write(async () => {
+        const existing = await this.findProfileRow();
+        if (existing) return existing;
+        const seed = MasterProfileSchema.parse(demoProfileJson);
+        await this.db
+          .insert(profiles)
+          .values({
+            id: DEFAULT_PROFILE_ID,
+            dataJson: JSON.stringify(seed),
+            updatedAt: this.nextTimestamp(),
+          })
+          .onConflictDoNothing();
+        const seeded = await this.findProfileRow();
+        if (!seeded) {
+          throw new RecordNotFoundError("profiles", DEFAULT_PROFILE_ID);
+        }
+        return seeded;
+      });
+    }
+    return parseJsonColumn(MasterProfileSchema, row.dataJson, "profiles", "data_json", row.id);
+  }
+
+  private async findProfileRow() {
     const rows = await this.db
       .select()
       .from(profiles)
       .where(eq(profiles.id, DEFAULT_PROFILE_ID))
       .limit(1);
-    const row = rows[0];
-    if (row) {
-      return parseJsonColumn(MasterProfileSchema, row.dataJson, "profiles", "data_json", row.id);
-    }
-    const seed = MasterProfileSchema.parse(demoProfileJson);
-    await this.write(() =>
-      this.db
-        .insert(profiles)
-        .values({
-          id: DEFAULT_PROFILE_ID,
-          dataJson: JSON.stringify(seed),
-          updatedAt: this.nextTimestamp(),
-        })
-        .onConflictDoNothing(),
-    );
-    // Re-read in case a concurrent request seeded first.
-    return this.getProfile();
+    return rows[0];
   }
 
   async saveProfile(profile: MasterProfile): Promise<MasterProfile> {
@@ -357,12 +368,18 @@ export class AppRepository {
     const tx = await this.dbClient.client.transaction("write");
     try {
       const parent = await tx.execute({
-        sql: "SELECT id FROM applications WHERE id = ?",
+        sql: "SELECT id, updated_at FROM applications WHERE id = ?",
         args: [data.applicationId],
       });
-      if (parent.rows.length === 0) {
+      const parentRow = parent.rows[0];
+      if (!parentRow) {
         throw new RecordNotFoundError("applications", data.applicationId);
       }
+      const parentUpdatedAt =
+        typeof parentRow.updated_at === "string" ? parentRow.updated_at : undefined;
+      // A new version is activity on the parent application: bump its updatedAt
+      // so it rises to the top of listApplications().
+      const now = this.nextTimestamp(parentUpdatedAt);
 
       const next = await tx.execute({
         sql: "SELECT COALESCE(MAX(version_number), 0) + 1 AS next FROM resume_versions WHERE application_id = ?",
@@ -378,7 +395,7 @@ export class AppRepository {
         groundingReport: data.groundingReport,
         layoutDensity: data.layoutDensity,
         pageCount: data.pageCount,
-        createdAt: this.nextTimestamp(),
+        createdAt: now,
       };
 
       await tx.execute({
@@ -395,6 +412,10 @@ export class AppRepository {
           record.pageCount,
           record.createdAt,
         ],
+      });
+      await tx.execute({
+        sql: "UPDATE applications SET updated_at = ? WHERE id = ?",
+        args: [now, data.applicationId],
       });
       await tx.commit();
       return record;

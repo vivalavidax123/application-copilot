@@ -186,7 +186,7 @@ export const MasterProfileSchema = z
     summary: NonEmptyMultilineTextSchema,
     education: z.array(EducationEntrySchema),
     skills: z.array(SkillGroupSchema),
-    skillAliases: z.record(z.string().min(1), z.array(nonEmptySingleLine())),
+    skillAliases: z.record(nonEmptySingleLine(), z.array(nonEmptySingleLine())),
     experience: z.array(ExperienceEntrySchema),
     projects: z.array(ProjectEntrySchema),
   })
@@ -365,12 +365,39 @@ export const GroundingIssueSchema = z.object({
 });
 export type GroundingIssue = z.infer<typeof GroundingIssueSchema>;
 
-export const GroundingReportSchema = z.object({
-  passed: z.boolean(),
-  errorCount: z.number().int().min(0),
-  warningCount: z.number().int().min(0),
-  issues: z.array(GroundingIssueSchema),
-});
+export const GroundingReportSchema = z
+  .object({
+    passed: z.boolean(),
+    errorCount: z.number().int().min(0),
+    warningCount: z.number().int().min(0),
+    issues: z.array(GroundingIssueSchema),
+  })
+  .superRefine((report, ctx) => {
+    const actualErrorCount = report.issues.filter((issue) => issue.severity === "error").length;
+    const actualWarningCount = report.issues.filter((issue) => issue.severity === "warning").length;
+    if (report.errorCount !== actualErrorCount) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["errorCount"],
+        message: `errorCount (${report.errorCount}) does not match the number of error issues (${actualErrorCount})`,
+      });
+    }
+    if (report.warningCount !== actualWarningCount) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["warningCount"],
+        message: `warningCount (${report.warningCount}) does not match the number of warning issues (${actualWarningCount})`,
+      });
+    }
+    const expectedPassed = actualErrorCount === 0;
+    if (report.passed !== expectedPassed) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["passed"],
+        message: `passed must be ${expectedPassed} when there ${actualErrorCount === 1 ? "is" : "are"} ${actualErrorCount} error issue${actualErrorCount === 1 ? "" : "s"}`,
+      });
+    }
+  });
 export type GroundingReport = z.infer<typeof GroundingReportSchema>;
 
 /* -------------------------------------------------------------------------- */
@@ -382,11 +409,22 @@ export type LayoutDensity = z.infer<typeof LayoutDensitySchema>;
 
 export const PageCountSchema = z.number().int().min(1);
 
-export const LayoutCheckResultSchema = z.object({
-  pageCount: PageCountSchema,
-  fitsOnePage: z.boolean(),
-  density: LayoutDensitySchema,
-});
+export const LayoutCheckResultSchema = z
+  .object({
+    pageCount: PageCountSchema,
+    fitsOnePage: z.boolean(),
+    density: LayoutDensitySchema,
+  })
+  .superRefine((result, ctx) => {
+    const expected = result.pageCount === 1;
+    if (result.fitsOnePage !== expected) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["fitsOnePage"],
+        message: `fitsOnePage must be ${expected} when pageCount is ${result.pageCount}`,
+      });
+    }
+  });
 export type LayoutCheckResult = z.infer<typeof LayoutCheckResultSchema>;
 
 /* -------------------------------------------------------------------------- */
@@ -477,7 +515,7 @@ export const ApplicationRecordSchema = z.object({
   gapAnalysis: GapAnalysisSchema.nullable(),
   status: ApplicationStatusSchema,
   notes: CleanMultilineTextSchema,
-  appliedAt: z.string().nullable(),
+  appliedAt: nonEmptySingleLine().nullable(),
   createdAt: nonEmptySingleLine(),
   updatedAt: nonEmptySingleLine(),
 });
@@ -492,7 +530,7 @@ export const ApplicationSummarySchema = z.object({
   coverageScore: CoverageScoreSchema.nullable(),
   workRightsWarning: nonEmptySingleLine().nullable(),
   versionCount: z.number().int().min(0),
-  appliedAt: z.string().nullable(),
+  appliedAt: nonEmptySingleLine().nullable(),
   createdAt: nonEmptySingleLine(),
   updatedAt: nonEmptySingleLine(),
 });

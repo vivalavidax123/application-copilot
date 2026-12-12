@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createClient, type Client } from "@libsql/client";
 import { drizzle, type LibSQLDatabase } from "drizzle-orm/libsql";
+import { hasControlChars } from "@/domain/schemas";
 import * as schema from "./schema";
 import { AppRepository } from "./repository";
 
@@ -77,6 +78,20 @@ export interface ResolvedDatabaseUrl {
 
 const IN_MEMORY_URLS = new Set([":memory:", "file::memory:"]);
 
+function decodeFilePath(encoded: string): string {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(encoded);
+  } catch (error) {
+    throw new Error("Malformed percent-encoding in file database URL", { cause: error });
+  }
+  // Percent-encoded control characters (e.g. %00) must not slip past the raw check.
+  if (hasControlChars(decoded)) {
+    throw new Error("Database URL must not contain control characters");
+  }
+  return decoded;
+}
+
 /**
  * Normalises a database URL into something `@libsql/client` accepts on both
  * Windows and POSIX, resolving local file paths to absolute paths.
@@ -92,6 +107,11 @@ export function resolveDatabaseUrl(
   databaseUrl: string,
   cwd: string = process.cwd(),
 ): ResolvedDatabaseUrl {
+  // Checked on the raw input: trimming would silently strip leading/trailing
+  // CR/LF/TAB, and an embedded NUL would truncate the path at the native layer.
+  if (hasControlChars(databaseUrl)) {
+    throw new Error("Database URL must not contain control characters");
+  }
   const raw = databaseUrl.trim();
   if (raw.length === 0) {
     throw new Error("Database URL must not be empty");
@@ -118,7 +138,7 @@ export function resolveDatabaseUrl(
     if (host !== "" && host.toLowerCase() !== "localhost") {
       throw new Error(`Unsupported host in file database URL: ${host}`);
     }
-    rest = slashIndex === -1 ? "" : decodeURIComponent(withoutSlashes.slice(slashIndex));
+    rest = slashIndex === -1 ? "" : decodeFilePath(withoutSlashes.slice(slashIndex));
   }
 
   // "/C:/dir/app.db" -> "C:/dir/app.db"

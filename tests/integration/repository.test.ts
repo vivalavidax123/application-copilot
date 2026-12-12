@@ -126,6 +126,43 @@ describe("database client", () => {
       expect(resolveDatabaseUrl("file:///tmp/with%20space.db").filePath).toBe("/tmp/with space.db");
     }
   });
+
+  it.each([
+    "file:./data/app\x00.db",
+    "file:./data/app.db\n",
+    "\rfile:./data/app.db",
+    "\tfile:./data/app.db",
+    "file:./data/app.db\r\n",
+    "./data/\x00app.db",
+    ":memory:\n",
+    "libsql://example.turso.io\x00",
+  ])("rejects control characters in database URL %j", (url) => {
+    expect(() => resolveDatabaseUrl(url, tempDir)).toThrow(
+      /Database URL must not contain control characters/,
+    );
+    expect(() => createDbClient(url)).toThrow(/must not contain control characters/);
+  });
+
+  it("rejects percent-encoded control characters in file URLs", () => {
+    expect(() => resolveDatabaseUrl("file:///tmp/app%00.db", tempDir)).toThrow(
+      /Database URL must not contain control characters/,
+    );
+  });
+
+  it.each(["file:///%ZZ", "file:///tmp/%E0%A4%A.db", "file://localhost/%"])(
+    "rejects malformed percent-encoding in %j with a clear error",
+    (url) => {
+      let caught: unknown;
+      try {
+        resolveDatabaseUrl(url, tempDir);
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      expect(caught).not.toBeInstanceOf(URIError);
+      expect((caught as Error).message).toMatch(/Malformed percent-encoding/i);
+    },
+  );
 });
 
 describe("profiles", () => {
@@ -140,6 +177,27 @@ describe("profiles", () => {
     await repo.getProfile();
     const again = await dbClient.client.execute("SELECT COUNT(*) AS n FROM profiles");
     expect(Number(again.rows[0]?.n)).toBe(1);
+  });
+
+  it("seeds exactly once when concurrent reads hit an empty database", async () => {
+    const results = await Promise.all(Array.from({ length: 8 }, () => repo.getProfile()));
+    for (const profile of results) {
+      expect(profile).toEqual(results[0]);
+      expect(profile.fullName).toBe("Alex Chen");
+    }
+    const rows = await dbClient.client.execute("SELECT COUNT(*) AS n FROM profiles");
+    expect(Number(rows.rows[0]?.n)).toBe(1);
+  });
+
+  it("fails cleanly instead of recursing when the seeded row cannot be read back", async () => {
+    await dbClient.ensureReady();
+    // Simulate a seed that never persists: every inserted profile row is removed immediately.
+    await dbClient.client.execute(
+      `CREATE TRIGGER drop_profile_seed AFTER INSERT ON profiles
+       BEGIN DELETE FROM profiles WHERE id = NEW.id; END`,
+    );
+    await expect(repo.getProfile()).rejects.toBeInstanceOf(RecordNotFoundError);
+    await expect(repo.getProfile()).rejects.toMatchObject({ table: "profiles" });
   });
 
   it("saves and reads back an updated profile", async () => {
@@ -321,6 +379,40 @@ describe("resume versions", () => {
     expect(otherV1.versionNumber).toBe(1);
   });
 
+  it("advances the parent application's updatedAt and bubbles it to the top of the list", async () => {
+    const older = await createSampleApplication("Older Co");
+    const newer = await createSampleApplication("Newer Co");
+    expect((await repo.listApplications()).map((a) => a.id)).toEqual([newer.id, older.id]);
+
+    const before = (await repo.getApplicationById(older.id))!.updatedAt;
+    const version = await repo.createResumeVersion({
+      applicationId: older.id,
+      tailoredResume: buildAssembledResume(),
+      groundingReport: buildGroundingReport(),
+    });
+
+    const after = (await repo.getApplicationById(older.id))!.updatedAt;
+    expect(Date.parse(after)).toBeGreaterThan(Date.parse(before));
+    expect(Date.parse(after)).toBeGreaterThan(Date.parse(newer.updatedAt));
+    expect(after).toBe(version.createdAt);
+
+    const list = await repo.listApplications();
+    expect(list.map((a) => a.id)).toEqual([older.id, newer.id]);
+    expect(list[0]?.versionCount).toBe(1);
+  });
+
+  it("does not touch the parent application when version creation fails", async () => {
+    const application = await createSampleApplication();
+    await expect(
+      repo.createResumeVersion({
+        applicationId: application.id,
+        tailoredResume: buildAssembledResume(),
+        groundingReport: { passed: true, errorCount: 1, warningCount: 0, issues: [] },
+      }),
+    ).rejects.toThrow();
+    expect((await repo.getApplicationById(application.id))?.updatedAt).toBe(application.updatedAt);
+  });
+
   it("numbers concurrently created versions without gaps or duplicates", async () => {
     const application = await createSampleApplication();
     const input = {
@@ -419,6 +511,47 @@ describe("corrupted JSON guard", () => {
     const detailError = await repo.getApplicationById(application.id).catch((e: unknown) => e);
     expect(detailError).toBeInstanceOf(CorruptedDatabaseRecordError);
     expect(detailError).toMatchObject({ column: "extracted_jd_json" });
+  });
+
+  // NUL is covered at the schema level; the native driver truncates bound text at NUL.
+  it.each(["", "   ", "2026-12-01\n", "2026-12-01\x07", "\t2026-12-01", "2026-\r12-01"])(
+    "throws for an invalid stored applied_at %j",
+    async (appliedAt) => {
+      const application = await createSampleApplication();
+      await dbClient.client.execute({
+        sql: "UPDATE applications SET applied_at = ? WHERE id = ?",
+        args: [appliedAt, application.id],
+      });
+
+      const detailError = await repo.getApplicationById(application.id).catch((e: unknown) => e);
+      expect(detailError).toBeInstanceOf(CorruptedDatabaseRecordError);
+      expect(detailError).toMatchObject({ table: "applications", recordId: application.id });
+      expect((detailError as Error).message).toMatch(/appliedAt/);
+
+      const listError = await repo.listApplications().catch((e: unknown) => e);
+      expect(listError).toBeInstanceOf(CorruptedDatabaseRecordError);
+      expect((listError as Error).message).toMatch(/appliedAt/);
+    },
+  );
+
+  it("throws for contradictory stored grounding reports", async () => {
+    const application = await createSampleApplication();
+    const version = await repo.createResumeVersion({
+      applicationId: application.id,
+      tailoredResume: buildAssembledResume(),
+      groundingReport: buildGroundingReport(),
+    });
+    await dbClient.client.execute({
+      sql: "UPDATE resume_versions SET grounding_report_json = ? WHERE id = ?",
+      args: [
+        JSON.stringify({ ...buildGroundingReport(), passed: false, warningCount: 0 }),
+        version.id,
+      ],
+    });
+    await expect(repo.getResumeVersionById(version.id)).rejects.toMatchObject({
+      name: "CorruptedDatabaseRecordError",
+      column: "grounding_report_json",
+    });
   });
 
   it("throws for corrupted resume version JSON columns", async () => {

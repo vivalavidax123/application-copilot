@@ -4,13 +4,21 @@ import {
   AssembledResumeSchema,
   CleanMultilineTextSchema,
   CleanSingleLineTextSchema,
+  ApplicationRecordSchema,
+  ApplicationSummarySchema,
   CreateApplicationInputSchema,
   GapAnalysisSchema,
+  GroundingReportSchema,
+  LayoutCheckResultSchema,
   MasterProfileSchema,
   SafeHttpUrlSchema,
   TailoredSelectionSchema,
   UpdateApplicationInputSchema,
+  type ApplicationRecord,
+  type ApplicationSummary,
   type GapAnalysis,
+  type GroundingIssue,
+  type GroundingReport,
 } from "@/domain/schemas";
 import { buildAssembledResume, loadDemoProfile } from "../fixtures";
 
@@ -157,6 +165,184 @@ describe("MasterProfileSchema uniqueness rules", () => {
     withBadEmail.email = "not-an-email";
     expect(MasterProfileSchema.safeParse(withBadEmail).success).toBe(false);
   });
+});
+
+describe("MasterProfileSchema skillAliases keys", () => {
+  it.each(["", "   ", "\t"])("rejects blank key %j", (key) => {
+    const profile = loadDemoProfile();
+    profile.skillAliases = { [key]: ["TS"] };
+    const result = MasterProfileSchema.safeParse(profile);
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path[0]).toBe("skillAliases");
+  });
+
+  it.each(["TypeScript\nfoo", "React\x00", "\rNode.js", "Go\x7f", "Rust\tlang"])(
+    "rejects key with control characters %j",
+    (key) => {
+      const profile = loadDemoProfile();
+      profile.skillAliases = { [key]: ["alias"] };
+      const result = MasterProfileSchema.safeParse(profile);
+      expect(result.success).toBe(false);
+      expect(result.error?.issues[0]?.path[0]).toBe("skillAliases");
+    },
+  );
+
+  it("accepts valid keys and trims surrounding spaces", () => {
+    const profile = loadDemoProfile();
+    profile.skillAliases = { TypeScript: ["TS"], "  Node.js  ": ["Node", "NodeJS"] };
+    const parsed = MasterProfileSchema.parse(profile);
+    expect(parsed.skillAliases).toEqual({ TypeScript: ["TS"], "Node.js": ["Node", "NodeJS"] });
+  });
+});
+
+describe("GroundingReportSchema invariants", () => {
+  const errorIssue: GroundingIssue = {
+    severity: "error",
+    code: "INVALID_SOURCE_ID",
+    field: "experience[0].bullets[0]",
+    message: "Unknown source bullet id",
+    sourceBulletId: "exp-9-b1",
+  };
+  const warningIssue: GroundingIssue = {
+    severity: "warning",
+    code: "UNKNOWN_SKILL",
+    field: "skills[0].items[0]",
+    message: "Skill is not present in the master profile",
+    token: "Kubernetes",
+  };
+
+  function paths(report: GroundingReport) {
+    const result = GroundingReportSchema.safeParse(report);
+    expect(result.success).toBe(false);
+    return result.error?.issues.map((issue) => issue.path) ?? [];
+  }
+
+  it("accepts a passing report with zero errors and warnings", () => {
+    const report = { passed: true, errorCount: 0, warningCount: 0, issues: [] };
+    expect(GroundingReportSchema.safeParse(report).success).toBe(true);
+  });
+
+  it("accepts a passing report with only warnings", () => {
+    const report = { passed: true, errorCount: 0, warningCount: 1, issues: [warningIssue] };
+    expect(GroundingReportSchema.safeParse(report).success).toBe(true);
+  });
+
+  it("accepts a failing report with at least one error", () => {
+    const report = {
+      passed: false,
+      errorCount: 2,
+      warningCount: 1,
+      issues: [errorIssue, warningIssue, { ...errorIssue, code: "EMPTY_CONTENT" as const }],
+    };
+    expect(GroundingReportSchema.safeParse(report).success).toBe(true);
+  });
+
+  it("rejects passed: true when an error issue exists", () => {
+    const report = { passed: true, errorCount: 1, warningCount: 0, issues: [errorIssue] };
+    expect(paths(report)).toEqual([["passed"]]);
+  });
+
+  it("rejects passed: false when there are no error issues", () => {
+    const report = { passed: false, errorCount: 0, warningCount: 1, issues: [warningIssue] };
+    expect(paths(report)).toEqual([["passed"]]);
+  });
+
+  it("rejects a mismatched errorCount", () => {
+    const report = { passed: false, errorCount: 3, warningCount: 0, issues: [errorIssue] };
+    expect(paths(report)).toEqual([["errorCount"]]);
+    const understated = { passed: false, errorCount: 0, warningCount: 0, issues: [errorIssue] };
+    expect(paths(understated)).toEqual([["errorCount"]]);
+  });
+
+  it("rejects a mismatched warningCount", () => {
+    const report = { passed: true, errorCount: 0, warningCount: 0, issues: [warningIssue] };
+    expect(paths(report)).toEqual([["warningCount"]]);
+    const overstated = { passed: true, errorCount: 0, warningCount: 2, issues: [warningIssue] };
+    expect(paths(overstated)).toEqual([["warningCount"]]);
+  });
+
+  it("reports every contradiction with a descriptive message", () => {
+    const result = GroundingReportSchema.safeParse({
+      passed: true,
+      errorCount: 0,
+      warningCount: 5,
+      issues: [errorIssue],
+    });
+    expect(result.success).toBe(false);
+    const messages = issueMessages(result).join("\n");
+    expect(messages).toMatch(/errorCount \(0\) does not match the number of error issues \(1\)/);
+    expect(messages).toMatch(
+      /warningCount \(5\) does not match the number of warning issues \(0\)/,
+    );
+    expect(messages).toMatch(/passed must be false/);
+  });
+});
+
+describe("LayoutCheckResultSchema invariants", () => {
+  it.each([
+    { pageCount: 1, fitsOnePage: true, density: "normal" },
+    { pageCount: 1, fitsOnePage: true, density: "compact" },
+    { pageCount: 2, fitsOnePage: false, density: "normal" },
+    { pageCount: 3, fitsOnePage: false, density: "compact" },
+  ])("accepts consistent result %j", (value) => {
+    expect(LayoutCheckResultSchema.safeParse(value).success).toBe(true);
+  });
+
+  it.each([
+    { pageCount: 2, fitsOnePage: true, density: "normal" },
+    { pageCount: 1, fitsOnePage: false, density: "compact" },
+  ])("rejects contradictory result %j", (value) => {
+    const result = LayoutCheckResultSchema.safeParse(value);
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([["fitsOnePage"]]);
+    expect(issueMessages(result).join("\n")).toMatch(/fitsOnePage must be/);
+  });
+});
+
+describe("appliedAt in application views", () => {
+  const record: ApplicationRecord = {
+    id: "app-1",
+    company: "Example Corp",
+    roleTitle: "Graduate Engineer",
+    jobUrl: null,
+    jdText: "Build things.",
+    extractedJd: null,
+    gapAnalysis: null,
+    status: "Applied",
+    notes: "",
+    appliedAt: "2026-12-01",
+    createdAt: "2026-12-01T00:00:00.000Z",
+    updatedAt: "2026-12-01T00:00:00.000Z",
+  };
+  const summary: ApplicationSummary = {
+    id: "app-1",
+    company: "Example Corp",
+    roleTitle: "Graduate Engineer",
+    jobUrl: null,
+    status: "Applied",
+    coverageScore: null,
+    workRightsWarning: null,
+    versionCount: 0,
+    appliedAt: "2026-12-01",
+    createdAt: "2026-12-01T00:00:00.000Z",
+    updatedAt: "2026-12-01T00:00:00.000Z",
+  };
+
+  it("accepts a valid or null appliedAt", () => {
+    expect(ApplicationRecordSchema.safeParse(record).success).toBe(true);
+    expect(ApplicationRecordSchema.safeParse({ ...record, appliedAt: null }).success).toBe(true);
+    expect(ApplicationSummarySchema.safeParse(summary).success).toBe(true);
+    expect(ApplicationSummarySchema.safeParse({ ...summary, appliedAt: null }).success).toBe(true);
+  });
+
+  it.each(["", "   ", "2026-12-01\n", "2026-12-01\x00", "\t2026-12-01"])(
+    "rejects appliedAt %j",
+    (appliedAt) => {
+      expect(ApplicationRecordSchema.safeParse({ ...record, appliedAt }).success).toBe(false);
+      expect(ApplicationSummarySchema.safeParse({ ...summary, appliedAt }).success).toBe(false);
+      expect(UpdateApplicationInputSchema.safeParse({ appliedAt }).success).toBe(false);
+    },
+  );
 });
 
 describe("GapAnalysisSchema", () => {
