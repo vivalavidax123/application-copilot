@@ -108,11 +108,11 @@ ul { margin: 0; padding: 0 0 0 ${t.listIndent}; }
 li { margin: ${t.bulletGap} 0 0; padding: 0; }
 li::marker { color: #57606a; }
 .resume { width: 100%; }
+.sep { color: #8c959f; padding: 0 1.4mm; font-weight: 400; }
 .header { text-align: center; margin: 0 0 ${t.sectionGap}; break-inside: avoid; page-break-inside: avoid; }
 .name { margin: 0; font-size: ${t.nameSize}; font-weight: 700; letter-spacing: 0.01em; line-height: 1.15; color: #111418; }
 .headline { margin: 0.6mm 0 0; font-size: ${t.headlineSize}; font-weight: 500; color: #3b4148; }
 .contact { margin: 0.9mm 0 0; font-size: ${t.metaSize}; color: #3b4148; }
-.contact .sep { color: #8c959f; padding: 0 1.4mm; }
 .contact a { color: #0b4f8a; }
 .section { margin: 0 0 ${t.sectionGap}; }
 .section:last-child { margin-bottom: 0; }
@@ -134,7 +134,7 @@ li::marker { color: #57606a; }
 .entry-row { display: flex; justify-content: space-between; align-items: baseline; gap: 3mm; }
 .entry-title { font-weight: 700; color: #111418; }
 .entry-sub { color: #3b4148; }
-.entry-sub .sep, .entry-title .sep { color: #8c959f; padding: 0 1mm; font-weight: 400; }
+.entry-row .sep { padding: 0 1mm; }
 .entry-meta { flex-shrink: 0; text-align: right; color: #57606a; white-space: nowrap; }
 .entry-meta a { color: #0b4f8a; }
 .tech { color: #3b4148; }

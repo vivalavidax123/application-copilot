@@ -278,6 +278,21 @@ describe("renderResumeHtml is self-contained", () => {
     expect(html).not.toContain("<script");
     expect(html).not.toContain("@import");
   });
+
+  it.each(["normal", "compact"] as const)(
+    "styles every separator globally with spacing and colour (%s)",
+    (density) => {
+      const html = renderResumeHtml(buildAssembledResume(), { density });
+      const style = html.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? "";
+      const baseRule = style.match(/(?:^|\n)\.sep\s*\{([^}]*)\}/)?.[1] ?? "";
+      expect(baseRule).toMatch(/padding:\s*0\s+[\d.]+mm/);
+      expect(baseRule).toMatch(/color:\s*#[0-9a-f]{3,6}/i);
+      expect(style).toMatch(/\.entry-row \.sep\s*\{[^}]*padding:\s*0\s+[\d.]+mm/);
+      // Project headings and .entry-meta separators rely on the base rule.
+      expect(html).toMatch(/<span><span class="entry-title">[^<]+<\/span><span class="sep"/);
+      expect(html).toMatch(/<span class="entry-meta">[\s\S]*?<span class="sep"/);
+    },
+  );
 });
 
 describe("renderResumeHtml optional content", () => {

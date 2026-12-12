@@ -29,6 +29,7 @@ import {
   handleTailorApplication,
   type ApiDependencies,
 } from "@/lib/api/services";
+import { safeExternalUrl } from "@/lib/client/api";
 import { createDbClient, type DbClient } from "@/lib/db/client";
 import { AppRepository } from "@/lib/db/repository";
 import { LlmConfigurationError, LlmProviderError } from "@/lib/llm/errors";
@@ -257,9 +258,25 @@ describe("/api/applications", () => {
     expect(app.gapAnalysis).toBeNull();
   });
 
-  it("normalises an empty jobUrl to null", async () => {
-    const app = await createApp({ jobUrl: "  ", autoAnalyze: false });
-    expect(app.jobUrl).toBeNull();
+  it.each(["", "   "])("normalises a blank jobUrl %j to null", async (jobUrl) => {
+    const response = await handleCreateApplication(
+      jsonRequest("/api/applications", "POST", { ...sampleInput, jobUrl, autoAnalyze: false }),
+      deps,
+    );
+    expect(response.status).toBe(201);
+    const body = await readJson<{ application: ApplicationDetail }>(response);
+    expect(body.application.jobUrl).toBeNull();
+  });
+
+  it.each(["\n", "\t"])("rejects a control-character jobUrl %j with 400", async (jobUrl) => {
+    const response = await handleCreateApplication(
+      jsonRequest("/api/applications", "POST", { ...sampleInput, jobUrl, autoAnalyze: false }),
+      deps,
+    );
+    expect(response.status).toBe(400);
+    const body = await readJson<{ error: string }>(response);
+    expect(body.error).toBe("Validation failed");
+    expect((await repo.listApplications()).length).toBe(0);
   });
 
   it("keeps the application and reports analysisError when the provider fails", async () => {
@@ -812,5 +829,23 @@ describe("sanitizePdfFilename", () => {
     const long = sanitizePdfFilename(["a".repeat(500)]);
     expect(long.length).toBeLessThanOrEqual(124);
     expect(long.endsWith(".pdf")).toBe(true);
+  });
+});
+
+describe("safeExternalUrl", () => {
+  it("accepts clean http(s) URLs", () => {
+    expect(safeExternalUrl("https://example.com/jobs/1")).toBe("https://example.com/jobs/1");
+    expect(safeExternalUrl("http://example.com/")).toBe("http://example.com/");
+  });
+
+  it.each([
+    "https://example.com/\nfoo",
+    "java\tscript:alert(1)",
+    "javascript:alert(1)",
+    "",
+    null,
+    undefined,
+  ])("rejects %j", (value) => {
+    expect(safeExternalUrl(value)).toBeNull();
   });
 });

@@ -6,6 +6,7 @@ import {
   LayoutCheckResultSchema,
   MasterProfileSchema,
   ResumeVersionRecordSchema,
+  SafeHttpUrlSchema,
 } from "@/domain/schemas";
 
 /* -------------------------------------------------------------------------- */
@@ -169,11 +170,6 @@ export function formatDate(iso: string): string {
 
 /** Returns the URL only when it is an absolute http(s) URL; otherwise null. */
 export function safeExternalUrl(value: string | null | undefined): string | null {
-  if (!value) return null;
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:" ? url.toString() : null;
-  } catch {
-    return null;
-  }
+  const parsed = SafeHttpUrlSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }

@@ -9,6 +9,7 @@ import {
   ApplicationStatusSchema,
   AssembledResumeSchema,
   CreateApplicationInputSchema,
+  hasControlChars,
   LayoutDensitySchema,
   MasterProfileSchema,
   UpdateApplicationInputSchema,
@@ -174,7 +175,13 @@ export function handleCreateApplication(
     const raw: Record<string, unknown> = isPlainObject(body) ? { ...body } : {};
     const { autoAnalyze } = AutoAnalyzeSchema.parse({ autoAnalyze: raw.autoAnalyze });
     delete raw.autoAnalyze;
-    if (typeof raw.jobUrl === "string" && raw.jobUrl.trim() === "") raw.jobUrl = null;
+    if (
+      typeof raw.jobUrl === "string" &&
+      !hasControlChars(raw.jobUrl) &&
+      raw.jobUrl.trim() === ""
+    ) {
+      raw.jobUrl = null;
+    }
     const input = CreateApplicationInputSchema.parse(isPlainObject(body) ? raw : body);
 
     const repo = resolveRepo(deps);
